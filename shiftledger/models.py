@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -58,7 +59,7 @@ class Shift:
         if isinstance(self.hourly_rate, bool) or not isinstance(self.hourly_rate, (int, float)):
             raise ShiftValidationError("Hourly rate must be a number.")
         self.hourly_rate = float(self.hourly_rate)
-        if self.hourly_rate <= 0:
+        if not math.isfinite(self.hourly_rate) or self.hourly_rate <= 0:
             raise ShiftValidationError("Hourly rate must be positive.")
 
         if self.status not in VALID_STATUSES:
