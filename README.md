@@ -27,3 +27,15 @@ Command-line tool (CLI) in Python for managing employee shifts, attendance statu
 .\.venv\Scripts\python.exe -m shiftledger.cli --data-file data/shifts.json delete --id SH-1
 .\.venv\Scripts\python.exe -m shiftledger.cli --data-file data/shifts.json summary --employee "Abanoub Hanna"
 .\.venv\Scripts\python.exe -m shiftledger.cli --data-file data/shifts.json export-csv --output report.csv
+```
+
+## Running Tests
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install pytest
+python -m pytest -v
+```
+
+See `MAINTENANCE.md` for the maintenance record.
