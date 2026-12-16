@@ -262,3 +262,8 @@ def test_cancelled_overlap_and_cli_delete(tmp_path: Path, capsys: pytest.Capture
 
     # Deleting a non-existent ID should return exit code 1
     assert cli_main(["--data-file", str(data_file), "delete", "--id", "SH-DEL"]) == 1
+
+@pytest.mark.parametrize("rate", [float("nan"), float("inf")])
+def test_rejects_non_finite_rate(rate: float) -> None:
+    with pytest.raises(ShiftValidationError):
+        make_shift(rate=rate)
