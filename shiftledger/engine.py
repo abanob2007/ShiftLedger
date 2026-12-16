@@ -38,6 +38,8 @@ class EmployeeSummary:
 
 
 def shifts_overlap(first: Shift, second: Shift) -> bool:
+    if first.status == "cancelled" or second.status == "cancelled":
+        return False
     if first.employee_name.lower() != second.employee_name.lower():
         return False
     return first.start_at < second.end_at and second.start_at < first.end_at
