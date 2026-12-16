@@ -267,3 +267,43 @@ def test_cancelled_overlap_and_cli_delete(tmp_path: Path, capsys: pytest.Capture
 def test_rejects_non_finite_rate(rate: float) -> None:
     with pytest.raises(ShiftValidationError):
         make_shift(rate=rate)
+
+@pytest.fixture
+def sample_shifts() -> list[Shift]:
+    """Return a fresh list of three shifts for each test."""
+    return [
+        make_shift(shift_id=f"F-{day}", start=f"2026-12-{day}T08:00:00", end=f"2026-12-{day}T16:00:00")
+        for day in (17, 18, 19)
+    ]
+
+
+# Requirement: a summary counts empty, single and multiple shift lists correctly.
+@pytest.mark.parametrize("count", [0, 1, 3])
+def test_summary_counts_shifts(sample_shifts: list[Shift], count: int) -> None:
+    summary = summarize_employee(sample_shifts[:count], "Abanoub Hanna")
+    assert summary.shift_count == count
+    assert summary.total_hours == 8.0 * count
+
+
+# Requirement: the first 15 late minutes are free, then each minute costs 0.25.
+@pytest.mark.parametrize("minutes, penalty", [(0, 0.0), (15, 0.0), (16, 0.25), (25, 2.5)])
+def test_late_penalty_boundaries(minutes: int, penalty: float) -> None:
+    shift = make_shift(status="late", late_minutes=minutes)
+    assert calculate_shift_breakdown(shift).late_penalty == penalty
+
+
+# Requirement: overtime starts after 8 hours, and a 16-hour shift is allowed.
+@pytest.mark.parametrize("end, overtime", [
+    ("2026-12-17T16:00:00", 0.0),
+    ("2026-12-17T16:30:00", 0.5),
+    ("2026-12-18T00:00:00", 8.0),
+])
+def test_overtime_boundaries(end: str, overtime: float) -> None:
+    assert calculate_shift_breakdown(make_shift(end=end)).overtime_hours == overtime
+
+
+# Requirement: a blank employee name is rejected.
+@pytest.mark.parametrize("name", ["", "   "])
+def test_rejects_blank_employee_name(name: str) -> None:
+    with pytest.raises(ShiftValidationError, match="non-empty"):
+        make_shift(employee_name=name)
