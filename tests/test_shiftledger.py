@@ -222,3 +222,43 @@ def test_cli_edge_cases(tmp_path: Path) -> None:
     content = csv_file.read_text(encoding="utf-8")
     assert "SH-20,Abanoub Hanna,scheduled" in content
     assert "Other Employee" not in content
+
+
+def test_cancelled_overlap_and_cli_delete(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    cancelled_shift = make_shift(
+        shift_id="S-C1",
+        start="2026-12-17T08:00:00",
+        end="2026-12-17T12:00:00",
+        status="cancelled",
+    )
+    active_shift = make_shift(
+        shift_id="S-A1",
+        start="2026-12-17T10:00:00",
+        end="2026-12-17T14:00:00",
+        status="scheduled",
+    )
+    assert shifts_overlap(cancelled_shift, active_shift) is False
+    ensure_no_overlaps([cancelled_shift, active_shift])
+
+    data_file = tmp_path / "delete_shifts.json"
+    assert cli_main([
+        "--data-file",
+        str(data_file),
+        "add",
+        "--id",
+        "SH-DEL",
+        "--employee",
+        "Abanoub Hanna",
+        "--start",
+        "2026-12-17T08:00:00",
+        "--end",
+        "2026-12-17T16:00:00",
+        "--rate",
+        "20",
+    ]) == 0
+
+    assert cli_main(["--data-file", str(data_file), "delete", "--id", "SH-DEL"]) == 0
+    assert "Deleted shift SH-DEL." in capsys.readouterr().out
+
+    # Deleting a non-existent ID should return exit code 1
+    assert cli_main(["--data-file", str(data_file), "delete", "--id", "SH-DEL"]) == 1
