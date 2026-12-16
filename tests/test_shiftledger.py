@@ -169,3 +169,56 @@ def test_cli_export_csv(tmp_path: Path) -> None:
     content = csv_file.read_text(encoding="utf-8")
     assert "shift_id,employee_name,status" in content
     assert "SH-10,Abanoub Hanna,scheduled" in content
+
+
+def test_cli_edge_cases(tmp_path: Path) -> None:
+    data_file = tmp_path / "shifts.json"
+    csv_file = tmp_path / "filtered.csv"
+
+    assert cli_main([
+        "--data-file",
+        str(data_file),
+        "add",
+        "--id",
+        "SH-20",
+        "--employee",
+        "Abanoub Hanna",
+        "--start",
+        "2026-12-17T08:00:00",
+        "--end",
+        "2026-12-17T16:00:00",
+        "--rate",
+        "20",
+    ]) == 0
+
+    # Duplicate shift ID should fail with exit code 1
+    assert cli_main([
+        "--data-file",
+        str(data_file),
+        "add",
+        "--id",
+        "SH-20",
+        "--employee",
+        "Other Employee",
+        "--start",
+        "2026-12-18T08:00:00",
+        "--end",
+        "2026-12-18T16:00:00",
+        "--rate",
+        "20",
+    ]) == 1
+
+    # Export filtered by employee should exclude non-matching names
+    assert cli_main([
+        "--data-file",
+        str(data_file),
+        "export-csv",
+        "--output",
+        str(csv_file),
+        "--employee",
+        "Abanoub",
+    ]) == 0
+
+    content = csv_file.read_text(encoding="utf-8")
+    assert "SH-20,Abanoub Hanna,scheduled" in content
+    assert "Other Employee" not in content
