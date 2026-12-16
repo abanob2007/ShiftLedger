@@ -1,0 +1,138 @@
+from __future__ import annotations
+
+from datetime import datetime
+from pathlib import Path
+import pytest
+
+from shiftledger.cli import main as cli_main
+from shiftledger.engine import (
+    calculate_shift_breakdown,
+    ensure_no_overlaps,
+    shifts_overlap,
+    summarize_employee,
+)
+from shiftledger.models import Shift, ShiftValidationError
+from shiftledger.storage import JsonShiftStorage, ShiftStorageError
+
+
+def make_shift(
+    shift_id: str = "S-1",
+    employee_name: str = "Abanoub Hanna",
+    start: str = "2026-12-17T08:00:00",
+    end: str = "2026-12-17T16:00:00",
+    rate: float = 20.0,
+    status: str = "scheduled",
+    late_minutes: int = 0,
+) -> Shift:
+    return Shift(
+        shift_id=shift_id,
+        employee_name=employee_name,
+        start_at=datetime.fromisoformat(start),
+        end_at=datetime.fromisoformat(end),
+        hourly_rate=rate,
+        status=status,
+        late_minutes=late_minutes,
+    )
+
+
+def test_shift_validation_and_normalization() -> None:
+    shift = make_shift(employee_name="  Abanoub   Hanna  ", rate=25)
+    assert shift.employee_name == "Abanoub Hanna"
+    assert shift.duration_hours == 8.0
+    assert isinstance(shift.hourly_rate, float)
+
+    with pytest.raises(ShiftValidationError):
+        make_shift(start="2026-12-17T17:00:00", end="2026-12-17T09:00:00")
+
+    with pytest.raises(ShiftValidationError):
+        make_shift(start="2026-12-17T00:00:00", end="2026-12-17T17:00:00")
+
+    with pytest.raises(ShiftValidationError):
+        make_shift(rate=0)
+
+    with pytest.raises(ShiftValidationError):
+        make_shift(status="unknown")
+
+
+def test_overtime_late_penalty_and_bonus() -> None:
+    completed_ot = make_shift(
+        end="2026-12-17T18:00:00",
+        rate=20.0,
+        status="completed",
+        late_minutes=10,
+    )
+    b1 = calculate_shift_breakdown(completed_ot)
+    assert b1.regular_hours == 8.0
+    assert b1.overtime_hours == 2.0
+    assert b1.late_penalty == 0.0
+    assert b1.bonus == 10.0
+    assert b1.net_pay == 230.0
+
+    late_shift = make_shift(status="late", late_minutes=25)
+    b2 = calculate_shift_breakdown(late_shift)
+    assert b2.late_penalty == 2.50
+    assert b2.bonus == 0.0
+    assert b2.net_pay == 157.50
+
+    cancelled = make_shift(status="cancelled")
+    b3 = calculate_shift_breakdown(cancelled)
+    assert b3.net_pay == 0.0
+
+
+def test_overlap_detection_and_summary() -> None:
+    s1 = make_shift(shift_id="S-1", start="2026-12-17T08:00:00", end="2026-12-17T12:00:00")
+    s2 = make_shift(shift_id="S-2", start="2026-12-17T11:30:00", end="2026-12-17T15:00:00")
+    assert shifts_overlap(s1, s2) is True
+
+    with pytest.raises(ShiftValidationError):
+        ensure_no_overlaps([s1, s2])
+
+    s3 = make_shift(shift_id="S-3", start="2026-12-18T08:00:00", end="2026-12-18T16:00:00", status="completed")
+    summary = summarize_employee([s1, s3], "abanoub hanna", as_of=datetime.fromisoformat("2026-12-18T00:00:00"))
+    assert summary.shift_count == 1
+    assert summary.total_hours == 4.0
+
+
+def test_storage_atomic_save_and_corruption_handling(tmp_path: Path) -> None:
+    data_file = tmp_path / "shifts.json"
+    storage = JsonShiftStorage(data_file)
+    assert storage.load_shifts() == []
+
+    shift = make_shift(shift_id="S-100", status="completed")
+    storage.save_shifts([shift])
+    loaded = storage.load_shifts()
+    assert len(loaded) == 1
+    assert loaded[0].shift_id == "S-100"
+
+    data_file.write_text("{broken json", encoding="utf-8")
+    with pytest.raises(ShiftStorageError):
+        storage.load_shifts()
+
+
+def test_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    data_file = tmp_path / "cli_shifts.json"
+
+    code = cli_main([
+        "--data-file",
+        str(data_file),
+        "add",
+        "--id",
+        "SH-1",
+        "--employee",
+        "Abanoub Hanna",
+        "--start",
+        "2026-12-17T08:00:00",
+        "--end",
+        "2026-12-17T16:00:00",
+        "--rate",
+        "20",
+    ])
+    assert code == 0
+
+    code = cli_main(["--data-file", str(data_file), "complete", "--id", "SH-1"])
+    assert code == 0
+
+    code = cli_main(["--data-file", str(data_file), "summary", "--employee", "Abanoub Hanna"])
+    assert code == 0
+    out = capsys.readouterr().out
+    assert "Net Pay: 170.00" in out
