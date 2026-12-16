@@ -136,3 +136,36 @@ def test_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
     assert code == 0
     out = capsys.readouterr().out
     assert "Net Pay: 170.00" in out
+
+
+def test_cli_export_csv(tmp_path: Path) -> None:
+    data_file = tmp_path / "shifts.json"
+    csv_file = tmp_path / "report.csv"
+
+    assert cli_main([
+        "--data-file",
+        str(data_file),
+        "add",
+        "--id",
+        "SH-10",
+        "--employee",
+        "Abanoub Hanna",
+        "--start",
+        "2026-12-17T08:00:00",
+        "--end",
+        "2026-12-17T16:00:00",
+        "--rate",
+        "20",
+    ]) == 0
+
+    assert cli_main([
+        "--data-file",
+        str(data_file),
+        "export-csv",
+        "--output",
+        str(csv_file),
+    ]) == 0
+
+    content = csv_file.read_text(encoding="utf-8")
+    assert "shift_id,employee_name,status" in content
+    assert "SH-10,Abanoub Hanna,scheduled" in content

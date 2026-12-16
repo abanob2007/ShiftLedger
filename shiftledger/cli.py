@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -54,6 +55,10 @@ def _build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional ISO cutoff datetime for reporting (e.g., 2026-12-18T00:00:00).",
     )
+
+    export_parser = subparsers.add_parser("export-csv", help="Export shift breakdowns to a CSV file.")
+    export_parser.add_argument("--output", required=True, help="Destination CSV file path.")
+    export_parser.add_argument("--employee", default=None, help="Optional employee name filter.")
 
     return parser
 
@@ -154,6 +159,51 @@ def main(argv: Sequence[str] | None = None) -> int:
                 f"Total Hours: {summary.total_hours:.2f} | Regular: {summary.regular_hours:.2f} | "
                 f"Overtime: {summary.overtime_hours:.2f} | Net Pay: {summary.net_pay:.2f}"
             )
+            return 0
+
+        if args.command == "export-csv":
+            rows_source = shifts
+            if args.employee:
+                emp_filter = args.employee.strip().lower()
+                rows_source = [s for s in rows_source if emp_filter in s.employee_name.lower()]
+
+            out_path = Path(args.output)
+            try:
+                out_path.parent.mkdir(parents=True, exist_ok=True)
+                with out_path.open("w", newline="", encoding="utf-8") as fh:
+                    writer = csv.writer(fh)
+                    writer.writerow([
+                        "shift_id",
+                        "employee_name",
+                        "status",
+                        "total_hours",
+                        "regular_hours",
+                        "overtime_hours",
+                        "late_minutes",
+                        "gross_pay",
+                        "late_penalty",
+                        "bonus",
+                        "net_pay",
+                    ])
+                    for shift in rows_source:
+                        b = calculate_shift_breakdown(shift)
+                        writer.writerow([
+                            shift.shift_id,
+                            shift.employee_name,
+                            shift.status,
+                            f"{b.total_hours:.2f}",
+                            f"{b.regular_hours:.2f}",
+                            f"{b.overtime_hours:.2f}",
+                            shift.late_minutes,
+                            f"{b.gross_pay:.2f}",
+                            f"{b.late_penalty:.2f}",
+                            f"{b.bonus:.2f}",
+                            f"{b.net_pay:.2f}",
+                        ])
+            except OSError as exc:
+                raise ShiftStorageError(f"Failed to export CSV file: {out_path}") from exc
+
+            print(f"Exported {len(rows_source)} shift(s) to {out_path}.")
             return 0
 
     except (ShiftValidationError, ShiftStorageError) as exc:
