@@ -1,4 +1,4 @@
-# ShiftLedger - Shift and Overtime Tracker
+# ShiftLedger - Attendance, Overtime and Payroll CLI
 
 Command-line tool (CLI) in Python for managing employee shifts, attendance statuses, overtime and penalty calculations, employee summaries, and CSV reporting.
 
