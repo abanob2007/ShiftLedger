@@ -48,6 +48,9 @@ def _build_parser() -> argparse.ArgumentParser:
     cancel_parser = subparsers.add_parser("cancel", help="Mark a shift as cancelled.")
     cancel_parser.add_argument("--id", required=True, dest="shift_id", help="Target shift ID.")
 
+    delete_parser = subparsers.add_parser("delete", help="Delete a shift by ID.")
+    delete_parser.add_argument("--id", required=True, dest="shift_id", help="Target shift ID.")
+
     summary_parser = subparsers.add_parser("summary", help="Show pay and hours summary for an employee.")
     summary_parser.add_argument("--employee", required=True, help="Employee full name.")
     summary_parser.add_argument(
@@ -147,6 +150,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             shift.status = "cancelled"
             storage.save_shifts(shifts)
             print(f"Marked shift {shift.shift_id} as cancelled.")
+            return 0
+
+        if args.command == "delete":
+            shift = _find_shift(shifts, args.shift_id)
+            remaining = [s for s in shifts if s.shift_id != shift.shift_id]
+            storage.save_shifts(remaining)
+            print(f"Deleted shift {shift.shift_id}.")
             return 0
 
         if args.command == "summary":
