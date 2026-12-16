@@ -35,6 +35,7 @@ def make_shift(
     )
 
 
+# Requirement: names are normalized and invalid shift data is rejected.
 def test_shift_validation_and_normalization() -> None:
     shift = make_shift(employee_name="  Abanoub   Hanna  ", rate=25)
     assert shift.employee_name == "Abanoub Hanna"
@@ -54,6 +55,7 @@ def test_shift_validation_and_normalization() -> None:
         make_shift(status="unknown")
 
 
+# Requirement: overtime, late penalty, bonus and cancelled pay are calculated correctly.
 def test_overtime_late_penalty_and_bonus() -> None:
     completed_ot = make_shift(
         end="2026-12-17T18:00:00",
@@ -79,6 +81,7 @@ def test_overtime_late_penalty_and_bonus() -> None:
     assert b3.net_pay == 0.0
 
 
+# Requirement: overlapping shifts are rejected and summaries respect the cutoff date.
 def test_overlap_detection_and_summary() -> None:
     s1 = make_shift(shift_id="S-1", start="2026-12-17T08:00:00", end="2026-12-17T12:00:00")
     s2 = make_shift(shift_id="S-2", start="2026-12-17T11:30:00", end="2026-12-17T15:00:00")
@@ -93,6 +96,7 @@ def test_overlap_detection_and_summary() -> None:
     assert summary.total_hours == 4.0
 
 
+# Requirement: shifts are saved and reloaded, and corrupted data is reported.
 def test_storage_atomic_save_and_corruption_handling(tmp_path: Path) -> None:
     data_file = tmp_path / "shifts.json"
     storage = JsonShiftStorage(data_file)
@@ -109,6 +113,7 @@ def test_storage_atomic_save_and_corruption_handling(tmp_path: Path) -> None:
         storage.load_shifts()
 
 
+# Requirement: a shift can be added, completed and summarized from the CLI.
 def test_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     data_file = tmp_path / "cli_shifts.json"
 
@@ -138,6 +143,7 @@ def test_cli_end_to_end(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> N
     assert "Net Pay: 170.00" in out
 
 
+# Requirement: shifts can be exported to CSV.
 def test_cli_export_csv(tmp_path: Path) -> None:
     data_file = tmp_path / "shifts.json"
     csv_file = tmp_path / "report.csv"
@@ -171,6 +177,7 @@ def test_cli_export_csv(tmp_path: Path) -> None:
     assert "SH-10,Abanoub Hanna,scheduled" in content
 
 
+# Requirement: duplicate IDs are rejected and CSV export can filter by employee.
 def test_cli_edge_cases(tmp_path: Path) -> None:
     data_file = tmp_path / "shifts.json"
     csv_file = tmp_path / "filtered.csv"
@@ -224,6 +231,7 @@ def test_cli_edge_cases(tmp_path: Path) -> None:
     assert "Other Employee" not in content
 
 
+# Requirement: cancelled shifts do not overlap and shifts can be deleted.
 def test_cancelled_overlap_and_cli_delete(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     cancelled_shift = make_shift(
         shift_id="S-C1",
@@ -263,6 +271,7 @@ def test_cancelled_overlap_and_cli_delete(tmp_path: Path, capsys: pytest.Capture
     # Deleting a non-existent ID should return exit code 1
     assert cli_main(["--data-file", str(data_file), "delete", "--id", "SH-DEL"]) == 1
 
+# Requirement: the hourly rate must be a finite number.
 @pytest.mark.parametrize("rate", [float("nan"), float("inf")])
 def test_rejects_non_finite_rate(rate: float) -> None:
     with pytest.raises(ShiftValidationError):
