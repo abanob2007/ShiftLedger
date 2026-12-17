@@ -65,3 +65,9 @@ that neither branch has tested.
 
 - Mixing times with and without a timezone for one employee crashes with `TypeError`.
 - `mark-late --minutes 0` changes a completed shift back to scheduled.
+
+## Not yet tested
+
+- The `mark-late`, `cancel` and `list` CLI commands.
+- Negative late minutes.
+- Mixed timezone and non-timezone input.
